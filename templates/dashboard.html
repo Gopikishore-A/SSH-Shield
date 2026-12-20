@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSH Shield - Real-Time Monitor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Consolas', monospace; 
+            background: #0a0a0a; 
+            color: #00ff00; 
+            padding: 20px;
+        }
+        .container { max-width: 1600px; margin: 0 auto; }
+        
+        .header { 
+            border-bottom: 2px solid #00ff00; 
+            padding-bottom: 15px; 
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .header h1 { font-size: 24px; text-shadow: 0 0 20px rgba(0,255,0,0.3); }
+        .header .sub { color: #666; font-size: 12px; }
+        .status-dot { 
+            display: inline-block; 
+            width: 10px; 
+            height: 10px; 
+            border-radius: 50%;
+            background: #00ff00;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        
+        .stats-grid { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); 
+            gap: 10px; 
+            margin-bottom: 20px; 
+        }
+        .stat-card { 
+            background: #111; 
+            border: 1px solid #222; 
+            padding: 12px 15px; 
+            border-radius: 5px;
+        }
+        .stat-card .label { color: #666; font-size: 10px; text-transform: uppercase; }
+        .stat-card .value { font-size: 22px; font-weight: bold; margin-top: 5px; }
+        .stat-card .value.danger { color: #ff4444; }
+        .stat-card .value.success { color: #00ff00; }
+        .stat-card .value.warning { color: #ffaa00; }
+        
+        .layout { display: block; }
+        
+        .section { 
+            background: #111; 
+            border: 1px solid #222; 
+            padding: 15px; 
+            border-radius: 5px;
+            margin-bottom: 15px;
+        }
+        .section h2 { 
+            color: #00ff00; 
+            font-size: 14px; 
+            margin-bottom: 10px; 
+            border-bottom: 1px solid #222; 
+            padding-bottom: 8px;
+        }
+        
+        .live-feed {
+            max-height: 500px;
+            overflow-y: auto;
+            font-size: 12px;
+        }
+        .live-feed::-webkit-scrollbar { width: 5px; }
+        .live-feed::-webkit-scrollbar-track { background: #111; }
+        .live-feed::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+        
+        .log-entry {
+            padding: 3px 8px;
+            border-bottom: 1px solid #1a1a1a;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        .log-entry:hover { background: #1a1a1a; }
+        .log-time { color: #666; font-size: 10px; min-width: 80px; }
+        .log-type { 
+            padding: 1px 8px; 
+            border-radius: 3px; 
+            font-size: 10px; 
+            font-weight: bold;
+            min-width: 50px;
+            text-align: center;
+        }
+        .log-type.success { background: #1a3a1a; color: #00ff00; }
+        .log-type.failed { background: #3a1a1a; color: #ff4444; }
+
+        .log-type.unknown { background: #222; color: #888; }
+        
+        .log-ip { color: #00ff00; font-weight: bold; }
+        .log-username { color: #ffaa00; }
+        .log-message { color: #aaa; flex: 1; }
+        
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th { 
+            text-align: left; 
+            padding: 6px 8px; 
+            color: #666; 
+            border-bottom: 1px solid #222;
+            font-size: 10px;
+            text-transform: uppercase;
+        }
+        td { padding: 6px 8px; border-bottom: 1px solid #1a1a1a; }
+        tr:hover td { background: #1a1a1a; }
+        
+        .ip { color: #00ff00; font-weight: bold; }
+        .danger { color: #ff4444; }
+        .btn { 
+            background: transparent; 
+            border: 1px solid #00ff00; 
+            color: #00ff00; 
+            padding: 2px 12px; 
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 11px;
+            transition: all 0.3s;
+            border-radius: 3px;
+        }
+        .btn:hover { background: #00ff00; color: #0a0a0a; }
+        .btn.danger { border-color: #ff4444; color: #ff4444; }
+        .btn.danger:hover { background: #ff4444; color: #0a0a0a; }
+        
+        .username-tag { 
+            background: #1a1a1a; 
+            padding: 1px 6px; 
+            margin: 1px; 
+            display: inline-block; 
+            border-radius: 3px; 
+            font-size: 10px;
+            color: #ffaa00;
+        }
+        .empty-state { text-align: center; padding: 20px; color: #444; font-style: italic; }
+        
+        .filter-bar {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+        .filter-btn {
+            background: transparent;
+            border: 1px solid #333;
+            color: #888;
+            padding: 3px 12px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 11px;
+            border-radius: 3px;
+            transition: all 0.3s;
+        }
+        .filter-btn.active {
+            border-color: #00ff00;
+            color: #00ff00;
+            background: #1a1a1a;
+        }
+        .filter-btn:hover { border-color: #00ff00; }
+        
+        .badge { padding: 1px 8px; border-radius: 3px; font-size: 10px; font-weight: bold; }
+        .badge.blocked { background: #3a1a1a; color: #ff4444; }
+        .badge.expired { background: #222; color: #888; }
+        .src { color: #666; font-size: 10px; font-weight: normal; margin-left: 8px; }
+
+        .clear-btn {
+            background: transparent;
+            border: 1px solid #ff4444;
+            color: #ff4444;
+            padding: 3px 12px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 11px;
+            border-radius: 3px;
+        }
+        .clear-btn:hover { background: #ff4444; color: #0a0a0a; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <div>
+                <h1>🛡️ SSH SHIELD <span class="status-dot"></span></h1>
+                <div class="sub">Real-Time SSH Monitor & Brute Force Protection</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:15px; flex-wrap:wrap;">
+                <span id="live-status" style="color:#00ff00; font-size:12px;">● LIVE</span>
+                <span id="last-update" style="color:#666; font-size:11px;">Loading...</span>
+                <button class="btn" onclick="refreshData()">⟳ Refresh</button>
+                <button class="clear-btn" onclick="clearEvents()">✕ Clear</button>
+            </div>
+        </div>
+        
+        <!-- Stats -->
+        <div class="stats-grid" id="stats"></div>
+        
+        <!-- Main Layout -->
+        <div>
+            <!-- Live Feed -->
+            <div class="section">
+                <h2>📡 LIVE SSH EVENTS</h2>
+                <div class="filter-bar">
+                    <button class="filter-btn active" data-filter="all" onclick="setFilter('all')">All</button>
+                    <button class="filter-btn" data-filter="success" onclick="setFilter('success')">✅ Success</button>
+                    <button class="filter-btn" data-filter="failed" onclick="setFilter('failed')">❌ Failed</button>
+                    <span style="flex:1;"></span>
+                    <span id="event-count" style="color:#666; font-size:11px;">0 events</span>
+                </div>
+                <div class="live-feed" id="live-feed">
+                    <div class="empty-state">⏳ Waiting for SSH events...</div>
+                </div>
+            </div>
+
+            <!-- Blocked IPs -->
+            <div class="section">
+                <h2>🚫 BLOCKED IPs <span class="src" id="blocked-src"></span></h2>
+                <table>
+                    <thead><tr>
+                        <th>IP</th><th>Status</th><th>Failed Attempts</th>
+                        <th>Banned At</th><th>Unbanned At</th><th>Expires In</th>
+                    </tr></thead>
+                    <tbody id="blocked-body">
+                        <tr><td colspan="6" class="empty-state">No blocked IPs</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let currentFilter = 'all';
+        let autoRefreshInterval = null;
+        function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+        
+        function setFilter(filter) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.filter === filter);
+            });
+            refreshData();
+        }
+        
+        async function refreshData() {
+            try {
+                // Get stats
+                const statsRes = await fetch('/api/stats');
+                const stats = await statsRes.json();
+                document.getElementById('stats').innerHTML = `
+                    <div class="stat-card">
+                        <div class="label">Total Events</div>
+                        <div class="value">${stats.total_events || 0}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="label">Failed Logins</div>
+                        <div class="value danger">${stats.failed_logins || 0}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="label">Successful Logins</div>
+                        <div class="value success">${stats.successful_logins || 0}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="label">Blocked IPs</div>
+                        <div class="value warning">${stats.blocked_ips || 0}</div>
+                    </div>
+
+                `;
+                
+                // Get live events
+                const url = currentFilter === 'all' ? '/api/live?limit=100' : `/api/live?type=${currentFilter}&limit=100`;
+                const eventsRes = await fetch(url);
+                const events = await eventsRes.json();
+                
+                const feed = document.getElementById('live-feed');
+                if (events.length === 0) {
+                    feed.innerHTML = '<div class="empty-state">📭 No events found</div>';
+                } else {
+                    feed.innerHTML = events.map(e => `
+                        <div class="log-entry">
+                            <span class="log-time">${new Date(e.timestamp).toLocaleTimeString()}</span>
+                            <span class="log-type ${esc(e.type)}">${esc(e.type.toUpperCase())}</span>
+                            ${e.ip ? `<span class="log-ip">${esc(e.ip)}</span>` : ''}
+                            ${e.username ? `<span class="log-username">${esc(e.username)}</span>` : ''}
+                            <span class="log-message">${esc(e.message || e.raw_log)}</span>
+                        </div>
+                    `).join('');
+                }
+                document.getElementById('event-count').textContent = `${events.length} events`;
+
+                await refreshBlocked();
+                document.getElementById('last-update').textContent = `Updated: ${new Date().toLocaleTimeString()}`;
+                
+            } catch(e) {
+                console.error('Refresh failed:', e);
+                document.getElementById('last-update').textContent = '⚠️ Error';
+            }
+        }
+        
+        
+        function fmtTime(iso) { return iso ? new Date(iso).toLocaleString() : '—'; }
+        function fmtLeft(s) { return s > 0 ? `${Math.floor(s/60)}m ${s%60}s` : '—'; }
+
+        async function refreshBlocked() {
+            const res = await fetch('/api/blocked');
+            const data = await res.json();
+            const body = document.getElementById('blocked-body');
+            document.getElementById('blocked-src').textContent = `source: ${data.source}`;
+            if (!data.blocks.length) {
+                body.innerHTML = '<tr><td colspan="6" class="empty-state">✅ No blocked IPs</td></tr>';
+                return;
+            }
+            body.innerHTML = data.blocks.map(b => `
+                <tr>
+                    <td class="ip">${esc(b.ip)}</td>
+                    <td><span class="badge ${b.active ? 'blocked' : 'expired'}">${b.active ? 'BLOCKED' : 'EXPIRED'}</span></td>
+                    <td class="danger">${b.failed_attempts}</td>
+                    <td>${fmtTime(b.banned_at)}</td>
+                    <td>${fmtTime(b.unbanned_at)}</td>
+                    <td>${b.active ? fmtLeft(b.expires_in) : '—'}</td>
+                </tr>`).join('');
+        }
+
+        async function clearEvents() {
+            if (!confirm('Clear ALL logs from the database? This cannot be undone.')) return;
+            try {
+                const res = await fetch('/api/clear', { method: 'POST', headers: { 'X-Requested-With': 'ssh-shield' } });
+                const data = await res.json();
+                if (data.success || res.ok) {
+                    document.getElementById('live-feed').innerHTML = '<div class="empty-state">🧹 All logs cleared</div>';
+                    document.getElementById('event-count').textContent = '0 events';
+                    document.getElementById('stats').innerHTML = `
+                        <div class="stat-card"><div class="label">Total Events</div><div class="value">0</div></div>
+                        <div class="stat-card"><div class="label">Failed Logins</div><div class="value danger">0</div></div>
+                        <div class="stat-card"><div class="label">Successful Logins</div><div class="value success">0</div></div>
+                        <div class="stat-card"><div class="label">Blocked IPs</div><div class="value warning">0</div></div>
+                    `;
+                    document.getElementById('last-update').textContent = `Cleared: ${new Date().toLocaleTimeString()}`;
+                } else {
+                    alert('❌ Failed to clear logs: ' + (data.error || 'Unknown error'));
+                }
+            } catch(e) {
+                console.error('Clear failed:', e);
+                alert('❌ Could not reach server to clear logs.');
+            }
+        }
+
+        function startAutoRefresh() {
+            if (autoRefreshInterval) clearInterval(autoRefreshInterval);
+            autoRefreshInterval = setInterval(refreshData, 2000);
+        }
+
+        startAutoRefresh();
+        refreshData();
+    </script>
+</body>
+</html>
